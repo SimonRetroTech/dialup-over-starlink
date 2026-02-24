@@ -1,0 +1,141 @@
+version 15.1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+!
+hostname Router-1
+!
+boot-start-marker
+boot system flash c2800nm-advipservicesk9-mz.151-4.M1.bin
+boot-end-marker
+!
+enable secret <enable_secret>
+!
+aaa new-model
+aaa authentication login default local
+aaa authentication ppp default if-needed local
+aaa authorization exec default local
+aaa authorization network default local
+aaa session-id common
+!
+! Time Zone Settings
+!
+clock timezone MST -7 0
+clock summer-time MDT recurring
+!
+dot11 syslog
+ip source-route
+ip cef
+no ip dhcp use vrf connected
+ip dhcp excluded-address 192.168.0.2
+!
+ip dhcp pool lan-pool
+ network 192.168.0.0 255.255.255.0
+ default-router 192.168.0.1
+ dns-server 8.8.8.8 1.1.1.1
+!
+ip dhcp pool dialup
+ network 172.16.1.0 255.255.255.0
+ default-router 172.16.1.1
+ dns-server 8.8.8.8 1.1.1.1
+!
+ip domain name example.com
+ip name-server 8.8.8.8 1.1.1.1
+no ipv6 cef
+!
+multilink bundle-name authenticated
+crypto pki token default removal timeout 0
+!
+archive
+ log config
+  hidekeys
+!
+username admin privilege 15 secret <user_secret>
+!
+ip ssh version 2
+!
+interface Loopback0
+ ip address 172.16.1.1 255.255.255.0
+!
+interface FastEthernet0/0
+ description Link to Internet/Upstream LAN
+ ip address dhcp
+ ip nat outside
+ ip virtual-reassembly in
+ duplex auto
+ speed auto
+!
+interface FastEthernet0/1
+ description Link to L3 Switch for testing
+ ip address 192.168.0.1 255.255.255.0
+ ip nat inside
+ ip virtual-reassembly in
+ duplex auto
+ speed auto
+!
+interface Async0/0/0
+ ip unnumbered Loopback0
+ ip nat inside
+ ip virtual-reassembly in
+ encapsulation ppp
+ ip tcp header-compression
+ dialer in-band
+ dialer idle-timeout 3600
+ dialer-group 1
+ peer default ip address dhcp-pool dialup
+ async mode dedicated
+ no keepalive
+ ppp authentication pap chap
+ routing dynamic
+!
+! Replace with actual DGW
+!
+ip default-gateway 192.168.8.1
+ip forward-protocol nd
+no ip http server
+no ip http secure-server
+!
+ip nat inside source list 1 interface FastEthernet0/0 overload
+!
+! Most of these entries are for subnets/vlans running on the router that i was using for testing. You will not need all of them. 
+! You will need to replace the default route entries with your own gateway IP address/egress port for internet connectivity.
+!
+ip route 0.0.0.0 0.0.0.0 FastEthernet0/0 192.168.8.1
+ip route 0.0.0.0 0.0.0.0 192.168.8.1 254
+ip route 192.168.1.0 255.255.255.0 192.168.0.2
+ip route 192.168.4.0 255.255.255.0 192.168.0.2
+ip route 192.168.10.0 255.255.255.0 192.168.0.2
+ip route 192.168.20.0 255.255.255.0 192.168.0.2
+ip route 192.168.30.0 255.255.255.0 192.168.0.2
+!
+! Most of these entries are for subnets/vlans running on the router that i was using for testing. You will not need all of them.
+!
+access-list 1 permit 192.168.0.0 0.0.0.255
+access-list 1 permit 172.16.1.0 0.0.0.255
+access-list 1 permit 192.168.10.0 0.0.0.255
+access-list 1 permit 192.168.20.0 0.0.0.255
+access-list 1 permit 192.168.30.0 0.0.0.255
+access-list 1 permit 192.168.1.0 0.0.0.255
+dialer-list 1 protocol ip permit
+!
+banner motd ^CAuthorized Use Only!^C
+!
+line con 0
+ password <console_password>
+line aux 0
+line 0/0/0
+ modem Dialin
+ modem autoconfigure type default
+ transport input all
+ autoselect ppp
+ stopbits 1
+ speed 115200
+ flowcontrol hardware
+line vty 0 4
+ transport input ssh
+!
+scheduler allocate 20000 1000
+ntp master 1
+ntp update-calendar
+ntp server 132.163.96.1
+end
